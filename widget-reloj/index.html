@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#000000">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Reloj">
+  <title>Reloj</title>
+  <style>
+    :root {
+      --bg: #000;
+      --card: #0a0a0a;
+      --edge: #1f1f1f;
+      --digit: #f5f5f5;
+      --muted: #8a8a8a;
+    }
+    * { box-sizing: border-box; margin: 0; }
+    html, body { height: 100%; }
+    body {
+      display: grid;
+      place-items: center;
+      background: var(--bg);
+      color: var(--digit);
+      font-family: ui-monospace, "SF Mono", "Roboto Mono", Menlo, Consolas, monospace;
+      -webkit-tap-highlight-color: transparent;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+
+    .clock {
+      appearance: none;
+      border: 1px solid var(--edge);
+      background: var(--card);
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+      width: min(88vw, 420px);
+      aspect-ratio: 2 / 1;
+      border-radius: 28px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: .6em;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 255, 255, .04);
+      transition: transform .15s ease, border-color .2s ease;
+      user-select: none;
+    }
+    .clock:hover { border-color: #333; }
+    .clock:active, .clock.is-pressed { transform: scale(.96); }
+    .clock:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+
+    .time {
+      display: flex;
+      align-items: baseline;
+      font-size: clamp(3rem, 17vw, 5.5rem);
+      font-weight: 600;
+      line-height: 1;
+      letter-spacing: -.02em;
+      font-variant-numeric: tabular-nums;
+    }
+    .colon { margin: 0 .04em; transition: opacity .2s; }
+    .colon.off { opacity: .15; }
+    .sec {
+      font-size: .32em;
+      color: var(--muted);
+      margin-left: .3em;
+      font-weight: 500;
+    }
+    .ampm { font-size: .26em; color: var(--muted); margin-left: .35em; }
+    .date {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      font-size: clamp(.8rem, 3.6vw, 1rem);
+      color: var(--muted);
+      letter-spacing: .02em;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .clock, .colon { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <button class="clock" id="clock" type="button" aria-label="Abrir la app">
+    <span class="time" aria-hidden="true">
+      <span id="hh">00</span><span class="colon" id="colon">:</span><span id="mm">00</span><span class="sec" id="ss">00</span><span class="ampm" id="ampm" hidden></span>
+    </span>
+    <span class="date" id="date"></span>
+  </button>
+
+  <script>
+    (function () {
+      // App que se abre al tocar el reloj. Se puede cambiar aquí o con ?app=URL
+      // Ejemplos: https://wa.me/573113973304 · whatsapp://send · spotify: · https://calendar.google.com
+      var DEFAULT_APP = 'https://wa.me/573113973304';
+
+      var params = new URLSearchParams(location.search);
+      var appUrl = params.get('app') || DEFAULT_APP;
+      var use12h = params.get('h12') === '1';
+
+      // Solo se permiten esquemas de app o https; nunca javascript:/data:
+      if (/^\s*(javascript|data|vbscript):/i.test(appUrl)) appUrl = DEFAULT_APP;
+
+      var $ = function (id) { return document.getElementById(id); };
+      var hh = $('hh'), mm = $('mm'), ss = $('ss'), colon = $('colon'),
+          ampm = $('ampm'), dateEl = $('date'), clock = $('clock');
+
+      var dateFmt = new Intl.DateTimeFormat('es', { weekday: 'long', day: 'numeric', month: 'long' });
+      var pad = function (n) { return String(n).padStart(2, '0'); };
+
+      function tick() {
+        var now = new Date();
+        var h = now.getHours();
+        if (use12h) {
+          ampm.hidden = false;
+          ampm.textContent = h < 12 ? 'AM' : 'PM';
+          h = h % 12 || 12;
+        }
+        hh.textContent = pad(h);
+        mm.textContent = pad(now.getMinutes());
+        ss.textContent = pad(now.getSeconds());
+        colon.classList.toggle('off', now.getSeconds() % 2 === 1);
+        var d = dateFmt.format(now);
+        dateEl.textContent = d.charAt(0).toUpperCase() + d.slice(1);
+        clock.setAttribute('aria-label',
+          'Son las ' + hh.textContent + ':' + mm.textContent + '. Tocar para abrir la app');
+        // Sincroniza con el cambio exacto de segundo
+        setTimeout(tick, 1000 - now.getMilliseconds());
+      }
+      tick();
+
+      clock.addEventListener('click', function () {
+        clock.classList.add('is-pressed');
+        setTimeout(function () {
+          clock.classList.remove('is-pressed');
+          if (/^https?:/i.test(appUrl)) {
+            var win = window.open(appUrl, '_blank', 'noopener');
+            if (!win) location.href = appUrl;
+          } else {
+            // Esquemas de app (whatsapp://, spotify:, tel:, etc.) abren la app nativa
+            location.href = appUrl;
+          }
+        }, 120);
+      });
+    })();
+  </script>
+</body>
+</html>
